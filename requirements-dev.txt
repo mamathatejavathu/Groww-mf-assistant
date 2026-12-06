@@ -1,0 +1,22 @@
+# Local: ingestion pipeline, Streamlit UI and tests (not installed on Vercel)
+-r requirements.txt
+requests>=2.31
+beautifulsoup4>=4.12
+lxml>=5.0
+streamlit>=1.35
+uvicorn>=0.29
+httpx>=0.27
+pytest>=8.0
+
+# Milestone 5 (review pulse + MCP)
+mcp>=1.10,<2
+google-play-scraper>=1.2
+
+# Optional: embedding.backend = sentence_transformers (pulls PyTorch, large)
+# sentence-transformers>=3.0
+
+# Optional LLM providers (set LLM_PROVIDER in .env)
+# google-genai>=1.0
+# openai>=1.30
+# anthropic>=0.30
+# mistralai>=1.0

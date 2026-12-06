@@ -1,0 +1,165 @@
+# ---------------------------------------------------------------
+# Groww MF FAQ Assistant — central configuration
+# Change models / DB / chunking / retrieval here. Secrets go in .env
+# ---------------------------------------------------------------
+project:
+  name: "Groww MF FAQ Assistant"
+  welcome: "Hi! I answer factual questions about HDFC Mutual Fund schemes listed on Groww."
+  disclaimer: "Facts-only. No investment advice."
+
+paths:
+  raw: data/01_raw
+  loaded: data/02_loaded
+  chunks: data/03_chunks
+  embeddings: data/04_embeddings
+  vectordb: data/05_vectordb
+  logs: logs
+  docs: docs
+  models: models
+
+# Phase 2 — only these pages are scraped. Links inside them are NOT followed.
+sources:
+  - id: hdfc_amc
+    url: https://groww.in/mutual-funds/amc/hdfc-mutual-funds
+    doc_type: amc
+    scheme: HDFC Mutual Fund
+    aliases: [hdfc mutual fund, hdfc amc, hdfc mf, fund house, amc]
+  - id: hdfc_large_cap
+    url: https://groww.in/mutual-funds/hdfc-large-cap-fund-direct-growth
+    doc_type: scheme
+    scheme: HDFC Large Cap Fund Direct Growth
+    aliases: [large cap, largecap, top 100, bluechip hdfc]
+  - id: hdfc_flexi_cap
+    url: https://groww.in/mutual-funds/hdfc-equity-fund-direct-growth
+    doc_type: scheme
+    scheme: HDFC Flexi Cap Direct Plan Growth
+    aliases: [flexi cap, flexicap, flexi, hdfc equity fund]
+  - id: hdfc_elss
+    url: https://groww.in/mutual-funds/hdfc-elss-tax-saver-fund-direct-plan-growth
+    doc_type: scheme
+    scheme: HDFC ELSS Tax Saver Fund Direct Plan Growth
+    aliases: [elss, tax saver, taxsaver, tax saving, 80c]
+  - id: hdfc_mid_cap
+    url: https://groww.in/mutual-funds/hdfc-mid-cap-fund-direct-growth
+    doc_type: scheme
+    scheme: HDFC Mid Cap Fund Direct Growth
+    aliases: [mid cap, midcap, mid-cap, mid cap opportunities]
+
+scraping:
+  user_agent: "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36"
+  timeout_s: 25
+  retries: 3
+  delay_s: 2
+  allowed_domains: [groww.in]
+  follow_links: false        # never crawl internal links
+
+loading:
+  drop_tags: [style, noscript, svg, nav, header, footer, form, iframe, button]
+  heading_tags: [h1, h2, h3, h4]
+
+chunking:
+  strategy: hybrid_fact_section   # fact chunks + heading-based section chunks
+  fact_chunks: true
+  section_max_chars: 900
+  section_overlap_chars: 120
+  min_chunk_chars: 40
+  exclude_sections:               # no performance content in the corpus
+    - return calculator
+    - returns and rankings
+    - returns calculator
+    - compare similar funds
+    - holdings
+    - annualised returns
+    - absolute returns
+    - view mutual funds from other amcs
+    - fund categories
+    - list of hdfc mutual fund
+
+embedding:
+  model: sentence-transformers/all-MiniLM-L6-v2
+  backend: onnx                   # onnx (default, light, deployable) | sentence_transformers
+  onnx_model_dir: models/all-MiniLM-L6-v2-onnx   # fetched by: python scripts/download_model.py
+  batch_size: 32
+  normalize: true
+  dim: 384
+
+vector_db:
+  provider: chromadb
+  collection: groww_hdfc_mf
+  distance: cosine
+  batch_size: 128
+
+retrieval:
+  top_k: 4
+  min_similarity: 0.30
+  field_boost: 0.15        # extra score for fact chunks matching the asked field
+  use_scheme_filter: true
+
+llm:
+  # provider and model are read from .env (LLM_PROVIDER, LLM_MODEL)
+  default_provider: groq
+  temperature: 0.1
+  max_tokens: 300
+  timeout_s: 30
+
+answer:
+  max_sentences: 3
+  max_query_chars: 500
+
+guardrails:
+  educational_link: https://www.amfiindia.com/investor
+  factsheet_link: https://www.hdfcfund.com/investor-services/factsheets
+  statement_link: https://www.hdfcfund.com/investor-services/request-statement
+  amc_link: https://groww.in/mutual-funds/amc/hdfc-mutual-funds
+  allowed_citation_domains: [groww.in, hdfcfund.com, amfiindia.com, sebi.gov.in]
+
+examples:
+  - "What is the expense ratio of HDFC Mid Cap Fund?"
+  - "What is the lock-in period for HDFC ELSS Tax Saver?"
+  - "What is the exit load of HDFC Flexi Cap Fund?"
+
+# ---------------------------------------------------------------
+# Milestone 5 — Review Intelligence → Weekly Pulse → Fee Explainer → MCP (approval-gated)
+# ---------------------------------------------------------------
+reviews:
+  app_id: com.nextbillion.groww         # Google Play package of the Groww app
+  lang: en
+  country: in
+  window_weeks: 10                      # 8–12
+  max_reviews: 3000
+  raw_csv: data/reviews/00_raw.csv      # written by scripts/fetch_reviews.py
+  dir: data/reviews
+  min_words: 4
+  max_themes: 5
+  top_themes: 3
+  quotes: 3
+  quote_words: [8, 45]
+  fee_min_mentions: 3
+  fee_keywords:
+    exit load: [exit load, exit charge, exit fee, redemption charge, redeem charge, charged on redemption, deducted on redemption, early redemption]
+    expense ratio: [expense ratio, ter, expense charge, fund management charge]
+    stamp duty: [stamp duty]
+    brokerage: [brokerage]
+    dp charges: [dp charge, dp charges, depository charge, demat charge]
+    amc charges: [amc charge, annual maintenance]
+    gst: [gst]
+  generic_fee_words: [charge, charged, charges, fee, fees, deducted, deduction, cut, less amount, hidden, extra money, commission]
+
+pulse:
+  out_dir: outputs
+  max_words: 250
+  actions: 3
+  explainer_max_bullets: 6
+  explainer_sources: 2
+  official_fallback_links:              # used only if retrieval returns < 2 distinct official URLs
+    - https://www.amfiindia.com/investor
+    - https://www.hdfcfund.com/investor-services/factsheets
+
+mcp:
+  require_approval: true                # cannot be disabled
+  doc_backend: local                    # local (notes_log.md) — google_docs / notion: see README
+  email_backend: local                  # local (email_draft_<date>.md + .eml) — gmail: see README
+  notes_md: outputs/notes_log.md
+  notes_jsonl: outputs/notes_log.jsonl
+  email_to: ""                          # optional; draft only, never sent
+  token_ttl_minutes: 15
